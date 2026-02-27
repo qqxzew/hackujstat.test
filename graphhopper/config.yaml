@@ -1,0 +1,24 @@
+graphhopper:
+  datareader.file: /data/pedestrian_trails.osm
+  graph.location: /data/graph-fresh-cache
+  import.osm.ignored_highways: []
+  profiles:
+    - name: foot
+      custom_model:
+        speed:
+          - if: "true"
+            limit_to: 5
+        priority:
+          - if: "true"
+            multiply_by: 1.0
+  profiles_ch:
+    - profile: foot
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+  admin_connectors:
+    - type: http
+      port: 8990
+      

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Дороги Праги</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { height: 100vh; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    // Инициализация карты с центром в Праге
+    const map = L.map('map').setView([50.0755, 14.4378], 12);
+
+    // Добавляем слой карты (OpenStreetMap)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Функция для загрузки GeoJSON
+    async function loadGeoJson() {
+        try {
+            const response = await fetch('PedestriansRoads.geojson');
+            const data = await response.json();
+
+            // Добавляем данные на карту
+            L.geoJSON(data, {
+                style: function (feature) {
+                    return {
+                        color: "#ff7800", // Цвет линий
+                        weight: 3,        // Толщина
+                        opacity: 0.65     // Прозрачность
+                    };
+                },
+                onEachFeature: function (feature, layer) {
+                    // Если в свойствах объекта есть имя или тип, выводим в балун
+                    if (feature.properties && feature.properties.name) {
+                        layer.bindPopup(feature.properties.name);
+                    }
+                }
+            }).addTo(map);
+        } catch (error) {
+            console.error('Ошибка загрузки файла:', error);
+        }
+    }
+
+    loadGeoJson();
+</script>
+
+</body>
+</html>

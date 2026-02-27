@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Air Quality Prague - Smart Map</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; }
+        #map { width: 100vw; height: 100vh; background: #111; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Инициализация карты (темная тема для контраста)
+        let map = L.map('map').setView([50.08, 14.43], 12);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+        // Функция для определения цвета по уровню загрязнения AQI
+     function getGridColor(aqi) {
+    return aqi <= 1.3 ? '#00ff00' : // Ярко-зеленый (леса, окраины)
+           aqi <= 2.2 ? '#adff2f' : // Салатовый (спальные районы)
+           aqi <= 3.0 ? '#ffff00' : // Желтый (ближе к центру)
+           aqi <= 3.8 ? '#ff7800' : // Оранжевый (рядом с трассой)
+                        '#ff0000';  // Красный (эпицентр)
+}
+        
+
+        // 1. СНАЧАЛА ЗАГРУЖАЕМ СЕТКУ (чтобы она легла под точки станций)
+        fetch('Air/prague_air_grid.geojson') // Проверь путь!
+            .then(res => res.json())
+            .then(data => {
+                L.geoJson(data, {
+                    style: function (feature) {
+                        return {
+                            fillColor: getGridColor(feature.properties.aqi),
+                            weight: 0, // Убираем границы квадратов, чтобы они слились в сплошной цвет
+                            fillOpacity: 0.35 // Полупрозрачность (35%), чтобы сквозь них было видно дороги
+                        };
+                    }
+                }).addTo(map);
+            })
+            .catch(err => console.log("Не удалось загрузить сетку:", err));
+
+        // 2. ЗАТЕМ ЗАГРУЖАЕМ САМИ СТАНЦИИ
+        fetch('vzduch_praha.geojson')
+            .then(res => res.json())
+            .then(data => {
+                L.geoJson(data, {
+                    pointToLayer: function (feature, latlng) {
+                        let idx = feature.properties.index;
+                        
+                        let marker = L.circleMarker(latlng, {
+                            radius: 6, // Небольшие точки
+                            fillColor: getGridColor(idx),
+                            color: "#fff",
+                            weight: 2,
+                            opacity: 1,
+                            fillOpacity: 1
+                        });
+
+                        marker.bindPopup(`<b>${feature.properties.name}</b><br>AQI Index: ${idx}`);
+                        return marker;
+                    }
+                }).addTo(map);
+            })
+            .catch(err => console.log("Не удалось загрузить станции:", err));
+            async function getEcoRoute(startCoords, endCoords) {
+    const url = "http://localhost:8989/route";
+
+    const requestBody = {
+        "points": [
+            [startCoords.lng, startCoords.lat], 
+            [endCoords.lng, endCoords.lat]
+        ],
+        "profile": "foot",
+        "points_encoded": false,
+        "custom_model": {
+            "priority": [
+                {
+                    // Пример правила: если попадаем в зону с id "dirty_zone", 
+                    // снижаем приоритет в 20 раз
+                    "if": "in_dirty_zone",
+                    "multiply_by": 0.05
+                }
+            ],
+            "areas": {
+                "type": "FeatureCollection",
+                "features": [
+                    // Сюда можно подставить данные из твоего prague_air_grid.geojson
+                ]
+            }
+        }
+    };
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody)
+        });
+
+        const data = await response.json();
+        
+        if (data.paths) {
+            // Рисуем полученную линию на карте Leaflet
+            const routeLine = data.paths[0].points;
+            L.geoJSON(routeLine, { style: { color: 'blue', weight: 5 } }).addTo(map);
+        }
+    } catch (error) {
+        console.error("Ошибка связи с докером:", error);
+    }
+}
+    </script>
+</body>
+</html>
